@@ -13,10 +13,10 @@ Les préférences sont validées puis écrites par remplacement atomique. Une se
 
 ## Tests
 
-Depuis la racine, dans l'environnement de simulation, installez `pytest>=7` et `numpy` pour exercer également les conversions RGB565 des deux pilotes LCD.
+Depuis la racine, dans l'environnement de simulation, installez les dépendances de test pour vérifier également les conversions RGB565 des deux pilotes LCD.
 
 ```bash
-python3 -m pip install 'pytest>=7' numpy
+python3 -m pip install -r requirements-dev.txt
 python3 -m pytest -q
 xvfb-run -a python3 -m pytest -q
 bash -n install_advanced.sh

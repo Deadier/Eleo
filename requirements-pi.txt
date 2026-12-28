@@ -1,7 +1,8 @@
+# Rendu commun au simulateur et au robot
 -r requirements.txt
-numpy
-RPi.GPIO
-spidev
-adafruit-circuitpython-servokit
-adafruit-blinka
-smbus2
+
+numpy                         # Conversion des images en RGB565
+RPi.GPIO                      # Capteurs et broches de commande de l’écran
+spidev                        # Communication SPI avec l’écran
+adafruit-circuitpython-servokit  # Commande des servos via le PCA9685, inclut Blinka
+smbus2                        # Diagnostic du bus I²C

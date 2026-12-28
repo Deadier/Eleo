@@ -1,2 +1,3 @@
-SpeechRecognition>=3.19,<4
-PyAudio>=0.2.11
+# Option --voice du robot
+SpeechRecognition>=3.19,<4  # Reconnaissance vocale en français
+PyAudio>=0.2.11             # Capture du son du microphone

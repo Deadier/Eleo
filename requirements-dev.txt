@@ -1,0 +1,4 @@
+# Simulation et tests sur ordinateur
+-r requirements.txt
+pytest>=7  # Exécution de la suite de tests
+numpy      # Tests des conversions RGB565 des deux écrans
