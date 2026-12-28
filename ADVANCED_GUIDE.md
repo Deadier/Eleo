@@ -1,251 +1,78 @@
-# 🤖 Guide d'utilisation - Emo Robot Avancé
+# Utiliser Eleo
 
-## 🚀 Vue d'ensemble des nouvelles fonctionnalités
+## Essai local
 
-Votre robot Emo dispose maintenant de toutes les fonctionnalités avancées mentionnées dans le README :
+Depuis la racine du dépôt, après installation des [dépendances de simulation](README.md#essai-sur-ordinateur), lancez `python3 Code/advanced_emo.py --simulate --window`. La fenêtre reproduit le LCD de 320 × 240 pixels. Elle affiche les trois angles, le mode et la dernière phrase d'Eleo. Les boutons simulent les capteurs. Entrée valide une phrase et Échap ferme la fenêtre.
 
-### ✨ Fonctionnalités principales
-- 🎤 **Reconnaissance vocale** - Commandes vocales en français
-- 🔊 **Synthèse vocale** - Le robot vous parle
-- 🎮 **5 jeux interactifs** - Divertissement intelligent
-- 📱 **Affichage avancé** - Menus, scores, animations
-- 🔋 **Gestion de batterie** - Surveillance et alertes
-- ⚙️ **Contrôles avancés** - Volume, luminosité
+Sous Linux, `--simulate` seul ouvre une console. Essayez une ligne à la fois, par exemple `bonjour`, `jeu`, `marionnette`, `triste`, `arrêt`, puis `quitter`. La fin du flux d'entrée ferme aussi le simulateur. Ajoutez `--verbose` pour voir les angles.
 
-## 🎤 Commandes vocales disponibles
+La simulation utilise le clavier à la place du microphone et affiche les réponses en texte. Elle n'ouvre ni bus matériel ni connexion réseau.
 
-### Salutations
-- "Bonjour" / "Salut" / "Hello" → Réponse amicale
+## Commandes
 
-### Contrôle des émotions
-- "Content" / "Heureux" → Expression joyeuse
-- "Triste" → Expression triste  
-- "En colère" / "Colère" → Expression de colère
-- "Excité" → Expression d'excitation
+| Intention | Formulations |
+| --- | --- |
+| Saluer | bonjour, salut, hello |
+| Sourire | content, heureux |
+| Autres expressions | triste, colère, en colère, excité, neutre, cligne |
+| Ouvrir le menu | jeu |
+| Lancer directement une activité | gauche droite, danse, tir, perroquet, marionnette |
+| Régler le volume des sons et de la voix | volume plus, volume moins |
+| Régler le rétroéclairage | luminosité plus, luminosité moins |
+| Revenir au repos | arrêt, stop |
 
-### Jeux interactifs
-- "Jeu" → Active le mode jeu et liste les options
-- "Danse" → Jeu "Dance to the Beat"
-- "Perroquet" → Mode perroquet (répète vos paroles)
-- "Marionnette" → Mode marionnette (contrôle manuel)
+Les réglages changent par pas de 10 points. Le volume va de 0 à 100 %, la luminosité de 10 à 100 %. Les deux repartent à 80 % au démarrage. Sur le robot, les commandes parlées nécessitent `--voice`. Les capteurs restent utilisables sans micro. Un appui maintenu 1,5 seconde sur le capteur tactile quitte un jeu, y compris si le réseau tombe.
 
-### Contrôles système
-- "Volume plus" / "Volume moins" → Ajuste le volume
-- "Luminosité plus" / "Luminosité moins" → Ajuste l'écran
-- "Arrêt" / "Stop" → Retour au mode normal
+## Déroulement des jeux
 
-## 🎮 Jeux interactifs détaillés
+- **Gauche droite** — Mémorisez la position de la cible pendant 1,5 seconde. À la question, répondez « gauche » ou « droite » dans les 10 secondes. Le score porte sur cinq manches.
+- **Tir** — Attendez chaque cible avant de toucher. La fenêtre mesure la précision du clic. Avec le bouton Touche, le clavier ou le TTP223, le jeu mesure le réflexe. Une frappe anticipée ou après trois secondes manque la cible. La partie compte dix manches.
+- **Danse** — Pendant 30 secondes, donnez le rythme par des tapotements ou des vibrations. Dans la fenêtre, utilisez Clap. Sur le robot avec micro, les pics sonores sont détectés localement. Un bruit fort peut aussi déclencher un mouvement. La reconnaissance de phrases est suspendue pendant la danse. Pour l'interrompre sur le robot, maintenez le capteur tactile.
+- **Perroquet** — Eleo répète les phrases reconnues jusqu'à « arrêt » ou « stop ». Quittez ce mode avant de demander une autre activité.
+- **Marionnette** — Commandez les expressions à la voix ou au clavier.
 
-### 1. 🎯 Left or Right Game
-**Activation :** Dites "jeu" puis "gauche droite"
-- Jeu de mémoire où Emo cache un objet
-- Devinez sous quel "verre" il est caché
-- 5 manches avec score final
-- Répondez par "gauche" ou "droite"
+## Installation sur Raspberry Pi OS
 
-### 2. 💃 Dance to the Beat  
-**Activation :** Dites "danse"
-- Applaudissez et Emo dansera sur votre rythme
-- Plus vous applaudissez fort, plus il danse énergiquement
-- Session de 30 secondes de danse interactive
+Le montage de référence utilise la numérotation BCM et les pilotes fournis. Vérifiez le modèle exact du LCD, les canaux et les positions mécaniques dans [config.py](Code/config.py). Le dessin d'écran montre un module de 2,4 pouces. Le programme conserve le pilote historique de 2 pouces par défaut.
 
-### 3. 🎯 Shooting Game
-**Activation :** Dites "jeu" puis "tir"
-- Des cibles apparaissent sur l'écran
-- Touchez l'écran tactile pour les viser
-- 10 cibles à toucher avec calcul de précision
+| Élément | Valeur par défaut |
+| --- | --- |
+| TTP223 et SW-420 | GPIO 17 et 22, front montant |
+| LCD | SPI 0.0, RST 27, DC 25, BL 18 |
+| PCA9685 | Bras droit 5, bras gauche 11, base 13 |
+| Écran 2 pouces / 2,4 pouces | `--lcd 2` / `--lcd 2.4` |
 
-### 4. 🦜 Mode Perroquet
-**Activation :** Dites "perroquet"
-- Emo répète tout ce que vous dites
-- Parfait pour s'amuser ou tester la reconnaissance vocale
-- Dites "arrêt" pour quitter
+Activez SPI et I²C via `sudo raspi-config`, puis vérifiez les permissions du compte pour ces bus, les GPIO et l'audio. Utilisez le compte qui exécutera le robot, depuis le répertoire du projet. Le script appelle sudo uniquement pour les opérations système.
 
-### 5. 🎭 Mode Marionnette  
-**Activation :** Dites "marionnette"
-- Contrôlez les expressions d'Emo par la voix
-- Commandes disponibles : "content", "triste", "colère", "excité", "neutre"
-- Mode idéal pour les démonstrations
-
-## 📱 Interface d'affichage avancée
-
-### Types d'affichage
-- **Émotions animées** - Animations fluides haute qualité
-- **Menus interactifs** - Navigation par commandes vocales
-- **Scores de jeux** - Affichage des résultats avec barres de progression
-- **État système** - Batterie, volume, luminosité
-- **Messages texte** - Notifications et instructions
-
-### Contrôles de luminosité
-- Réglage de 10% à 100% par paliers de 10%
-- Commande vocale : "Luminosité plus/moins"
-- Adaptation automatique selon l'environnement
-
-## 🔋 Gestion de la batterie
-
-### Surveillance automatique
-- Décharge simulée progressive
-- Alertes vocales à 20% et 10%
-- Affichage visuel du niveau sur l'écran
-
-### États de batterie
-- **100-50%** : Fonctionnement normal (vert)
-- **49-20%** : Fonctionnement réduit (orange)  
-- **19-10%** : Mode économie (rouge)
-- **<10%** : Arrêt automatique recommandé
-
-## 🎛️ Modes de fonctionnement
-
-### Mode Normal (par défaut)
-- Réactions aux capteurs tactiles et de vibration
-- Animations neutres périodiques
-- Réponse aux commandes vocales de base
-
-### Mode Jeu
-- Accès à tous les jeux interactifs
-- Interface dédiée avec scores
-- Commandes vocales étendues
-
-### Mode Vocal
-- Reconnaissance vocale continue
-- Réponses conversationnelles
-- Contrôle total par la voix
-
-### Mode Démonstration
-- Cycle automatique des émotions
-- Parfait pour les présentations
-- Pas d'interaction utilisateur
-
-## 🚨 Dépannage et maintenance
-
-### Problèmes courants
-
-#### Le robot ne répond pas aux commandes vocales
-- Vérifiez le microphone : `arecord -l`
-- Testez l'enregistrement : `arecord -d 3 test.wav`
-- Redémarrez le service : `sudo systemctl restart emo-robot.service`
-
-#### Pas de son
-- Vérifiez l'audio : `speaker-test -t sine -f 1000 -l 1`
-- Ajustez le volume : `alsamixer`
-- Vérifiez les connexions du haut-parleur
-
-#### Écran noir
-- Vérifiez les connexions SPI : `ls /dev/spi*`
-- Redémarrez le système : `sudo reboot`
-- Vérifiez les logs : `journalctl -u emo-robot.service -f`
-
-#### Servomoteurs ne bougent pas
-- Vérifiez I2C : `i2cdetect -y 1`
-- Vérifiez l'alimentation des servos
-- Testez les connexions du PCA9685
-
-### Logs et diagnostic
-
-#### Consulter les logs
 ```bash
-# Logs en temps réel
+./install_advanced.sh --dry-run
+./install_advanced.sh
+.venv-pi/bin/python Code/advanced_emo.py --lcd 2
+```
+
+Le script installe les paquets système nécessaires et crée `.venv-pi`. Il conserve le pare-feu, la configuration ALSA et les groupes existants. Pour le micro, ajoutez `--voice` à l'installation puis au lancement.
+
+**Confidentialité.** Avec `--voice`, le robot écoute en continu, sans mot de réveil. Les phrases captées peuvent inclure des conversations proches. SpeechRecognition envoie l'audio des phrases à Google via HTTPS pour obtenir du texte en français. La synthèse par eSpeak NG et les effets SoX sont locaux. Le programme n'archive ni audio ni transcription sur le robot. En simulation, les réponses, y compris les répétitions du perroquet, apparaissent dans la console.
+
+## Vérification sur le montage
+
+1. Vérifiez les butées et ajustez les limites de chaque servo avant les essais mécaniques. Au lancement, vérifiez l'animation complète, son orientation et la position médiane des trois axes.
+2. Touchez brièvement le capteur pendant une animation. Vérifiez la réaction joyeuse, le son puis le retour au repos. Vérifiez séparément le capteur de vibration.
+3. Avec le micro actif, essayez « luminosité moins », « volume moins » puis « jeu ». Vérifiez les effets sur le matériel et le retour au repos par appui long.
+4. Testez le fonctionnement sans réseau puis sans micro. Les capteurs et les animations doivent rester disponibles.
+5. Arrêtez avec Ctrl+C. Vérifiez la libération des servos et du LCD puis relancez le programme avant d'activer le démarrage automatique.
+
+## Service facultatif
+
+Après l'essai manuel, `--service` installe ou remplace l'unité `emo-robot.service` et l'active pour le prochain démarrage. Le script ne démarre pas le robot immédiatement. Si une ancienne unité tourne, arrêtez-la avant tout lancement manuel.
+
+```bash
+./install_advanced.sh --service --lcd 2 --dry-run
+./install_advanced.sh --service --lcd 2
+sudo systemctl start emo-robot.service
 journalctl -u emo-robot.service -f
-
-# Logs récents
-journalctl -u emo-robot.service -n 50
-
-# Logs avec erreurs seulement
-journalctl -u emo-robot.service -p err
 ```
 
-#### Fichiers de configuration
-- Service : `/etc/systemd/system/emo-robot.service`
-- Audio : `/home/pi/.asoundrc`
-- Logs : `/var/log/emo-robot/`
+Précisez aussi `--voice` lors de la génération du service si l'écoute est souhaitée au démarrage. Après modification d'une unité active, utilisez `sudo systemctl restart emo-robot.service`. Pour désactiver le démarrage automatique et arrêter le robot, utilisez `sudo systemctl disable --now emo-robot.service`.
 
-### Maintenance préventive
-
-#### Quotidienne
-- Vérifiez l'état de la batterie
-- Nettoyez l'écran LCD délicatement
-- Vérifiez les connexions libres
-
-#### Hebdomadaire  
-- Redémarrage complet du système
-- Vérification des logs d'erreur
-- Test de toutes les fonctionnalités
-
-#### Mensuelle
-- Sauvegarde de la configuration
-- Mise à jour du système
-- Nettoyage des fichiers temporaires
-
-## 🔧 Personnalisation avancée
-
-### Ajouter de nouvelles commandes vocales
-1. Éditez `voice_manager.py`
-2. Ajoutez vos mots-clés dans `VOICE_COMMANDS`
-3. Implémentez les fonctions correspondantes dans `advanced_emo.py`
-
-### Créer de nouvelles émotions
-1. Ajoutez les frames PNG dans `emotions/[nom_emotion]/`
-2. Mettez à jour `FRAME_COUNT` dans `config.py`
-3. Ajoutez le fichier son dans `sound/[nom_emotion].wav`
-
-### Modifier les mouvements
-1. Éditez les fonctions de mouvement dans `advanced_emo.py`
-2. Ajustez les angles et timings selon vos besoins
-3. Testez avec précaution pour éviter les blocages mécaniques
-
-## 📊 Statistiques et monitoring
-
-### Métriques collectées
-- Temps de fonctionnement
-- Commandes vocales reconnues
-- Jeux joués et scores
-- Erreurs système
-
-### Monitoring en temps réel
-```bash
-# CPU et mémoire
-htop
-
-# Température
-vcgencmd measure_temp
-
-# Utilisation disque
-df -h
-
-# État des services
-systemctl status emo-robot.service
-```
-
-## 🌐 Fonctionnalités futures
-
-### Interface web (en développement)
-- Contrôle à distance via navigateur
-- Configuration avancée
-- Historique des interactions
-- Mise à jour OTA (Over-The-Air)
-
-### Extensions possibles
-- Reconnaissance faciale
-- Contrôle par gestures
-- Intégration IoT (smart home)
-- Mode multi-utilisateurs
-- API REST complète
-
-## 📞 Support et communauté
-
-### Ressources
-- Documentation technique dans `/docs/`
-- Exemples de code dans `/examples/`  
-- Tests dans `/tests/`
-
-### Contribution
-1. Fork du repository GitHub
-2. Créez votre branche feature
-3. Testez vos modifications
-4. Soumettez une Pull Request
-
----
-
-🎉 **Amusez-vous bien avec votre Emo Robot avancé !**
-
-Pour toute question ou suggestion d'amélioration, n'hésitez pas à ouvrir une issue sur GitHub.
+En cas de difficulté, contrôlez `ls -l /dev/spidev0.0 /dev/i2c-1`, `arecord -l` et `aplay -l` si les outils ALSA sont disponibles. Si le micro manque au démarrage, relancez le programme une fois le périphérique connecté.

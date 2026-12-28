@@ -1,114 +1,35 @@
-# Améliorations apportées au robot Emo
+# Architecture et validation d'Eleo
 
-## 🚨 Corrections des bugs critiques
+## Exécution
 
-### 1. **Correction du bug de la queue**
-- **Problème** : `q.empty()` ne vidait pas la queue, juste vérifiait si elle était vide
-- **Solution** : Implémentation d'une fonction `clear_queue()` qui vide réellement la queue
+[Le contrôleur](Code/advanced_emo.py) est commun à l'entrée historique et au programme avancé. [Le script d'origine](docs/legacy/final.py.txt) est conservé comme référence. Les anciens utilitaires de processus restent disponibles pour compatibilité. Le contrôleur ne crée plus de processus Python pour les émotions.
 
-### 2. **Gestion améliorée des processus**
-- **Problème** : Terminaison brutale des processus avec `terminate()`
-- **Solution** : Terminaison gracieuse avec timeout et cleanup approprié
+- La boucle principale lit les capteurs et consomme les événements dans leur ordre d'arrivée. L'arrêt est prioritaire et annule les commandes antérieures en attente.
+- Les mouvements, les jeux et le rendu avancent sur une horloge monotone. Chaque étape de rendu traite au maximum une image. Une nouvelle interaction remplace immédiatement la trajectoire et l'animation courantes.
+- Les deux implémentations de carte exposent les mêmes opérations de lecture, d'affichage, de réglage et de mouvement. Seule la carte Raspberry importe les pilotes matériels. Un seul objet possède le bus SPI et le LCD.
+- Le microphone optionnel s'exécute dans un fil dédié. Le contrôleur gère la lecture d'un seul effet ou message audio à la fois. Les signaux SIGINT et SIGTERM déclenchent la sortie de boucle et la libération des ressources.
 
-### 3. **Gestion d'erreurs robuste**
-- **Ajouté** : Try-catch blocks pour les servomoteurs, capteurs et affichage
-- **Ajouté** : Logging des erreurs pour debug
-- **Ajouté** : Validation des fichiers d'images avant chargement
+## Tests
 
-### 4. **Utilisation de constantes**
-- **Avant** : Variables hardcodées dans le code
-- **Après** : Configuration centralisée dans `config.py`
+Depuis la racine, dans l'environnement de simulation, installez `pytest>=7` et `numpy` pour exercer également les conversions RGB565 des deux pilotes LCD.
 
-## 📁 Nouveaux fichiers créés
-
-### `config.py`
-Configuration centralisée de tous les paramètres :
-- Broches GPIO
-- Canaux servomoteurs
-- Positions et limites
-- Timing et délais
-- Chemins des fichiers
-
-### `utils.py`
-Utilitaires et fonctions helper :
-- `ProcessManager` : Gestion sécurisée des processus
-- `safe_terminate_process()` : Terminaison propre des processus
-- `clear_queue()` : Vidage correct des queues
-- `validate_servo_angle()` : Validation des angles
-- `retry_operation()` : Retry automatique des opérations
-
-### `test_improved.py`
-Tests unitaires étendus :
-- Tests de configuration
-- Tests des utilitaires
-- Tests du gestionnaire de processus
-- Validation des frames d'émotions
-
-## 🔧 Améliorations du code principal
-
-### Gestion des erreurs
-```python
-# Avant
-servoR.angle = 90
-
-# Après  
-try:
-    servoR.angle = 90
-except Exception as e:
-    print(f"Erreur servomoteurs: {e}")
+```bash
+python3 -m pip install 'pytest>=7' numpy
+python3 -m pytest -q
+xvfb-run -a python3 -m pytest -q
+bash -n install_advanced.sh
+./install_advanced.sh --dry-run --service --voice --lcd 2.4
 ```
 
-### Gestion des processus
-```python
-# Avant
-i.terminate()
+La commande Xvfb permet d'exécuter le test Tk sans écran physique. Si X11 ou NumPy manque, pytest indique les scénarios ignorés. Les tests de pilote utilisent des bus simulés. La validation sur le montage suit la [procédure matérielle](ADVANCED_GUIDE.md#vérification-sur-le-montage).
 
-# Après
-try:
-    i.terminate()
-    i.join(timeout=1)
-    if i.is_alive():
-        i.kill()
-except:
-    pass
-```
+## Pistes pour une prochaine version
 
-### Validation des fichiers
-```python
-# Avant
-image = Image.open(image_path)
+| Capacité | Première étape proposée | Condition de validation |
+| --- | --- | --- |
+| Personnalité | Varier les réactions locales à partir du mode et du dernier événement | Les mêmes capteurs et interruptions restent prioritaires |
+| Mémoire | Conserver uniquement les préférences choisies par l'utilisateur | Effacement possible et absence de transcription persistante |
+| Conversation | Évaluer la transcription hors ligne sur le modèle de Pi retenu | Mesurer la latence et la mémoire tout en testant les interactions physiques |
+| Autonomie | Identifier une jauge compatible et relever les valeurs réelles | Comparer les relevés à une référence avant d'afficher un pourcentage |
 
-# Après
-if os.path.exists(image_path):
-    image = Image.open(image_path)
-else:
-    print(f"Image manquante: {image_path}")
-```
-
-## 📊 Comparaison avant/après
-
-| Aspect | Avant | Après |
-|--------|-------|-------|
-| Gestion queue | ❌ Bug avec `q.empty()` | ✅ Vidage correct |
-| Gestion erreurs | ❌ Crashes possibles | ✅ Try-catch partout |
-| Processus | ❌ Terminaison brutale | ✅ Terminaison gracieuse |
-| Configuration | ❌ Hardcodée | ✅ Centralisée |
-| Tests | ❌ Basiques | ✅ Complets |
-| Logging | ❌ Print seulement | ✅ Logging structuré |
-
-## 🚀 Prochaines améliorations suggérées
-
-1. **Séparation des responsabilités** : Créer des classes séparées pour Display, Servo, Sensors
-2. **Configuration par fichier** : Charger la config depuis un fichier JSON/YAML
-3. **Système d'événements** : Remplacer les processus par un système d'événements
-4. **API REST** : Ajouter une interface web pour contrôler le robot
-5. **Tests d'intégration** : Tests avec mock hardware complet
-6. **Documentation** : Docstrings complètes et documentation API
-
-## 🎯 Bénéfices immédiats
-
-- ✅ **Stabilité** : Plus de crashes dus aux bugs de queue et processus
-- ✅ **Maintenabilité** : Code mieux organisé et documenté  
-- ✅ **Debuggabilité** : Logs et gestion d'erreurs pour identifier les problèmes
-- ✅ **Testabilité** : Tests unitaires pour valider le comportement
-- ✅ **Extensibilité** : Structure modulaire pour ajouter des fonctionnalités
+Ces évolutions ne font pas partie du programme actuel.

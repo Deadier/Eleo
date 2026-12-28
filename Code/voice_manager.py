@@ -1,175 +1,121 @@
-"""
-Gestionnaire de reconnaissance vocale pour Emo
-Implémente la reconnaissance et synthèse vocale
-"""
+"""La reconnaissance en ligne est facultative. Le micro ne pilote aucun périphérique."""
 
-import speech_recognition as sr
-import pyttsx3
-import threading
-import queue
 import logging
-from typing import Optional, Callable
 import time
+from array import array
+from threading import Event, Thread
 
-class VoiceManager:
-    """Gestionnaire de reconnaissance et synthèse vocale"""
-    
-    def __init__(self, language='fr-FR'):
-        self.language = language
-        self.recognizer = sr.Recognizer()
-        self.microphone = sr.Microphone()
-        self.tts_engine = pyttsx3.init()
-        self.is_listening = False
-        self.command_queue = queue.Queue()
-        self.callback_functions = {}
-        
-        # Configuration TTS
-        self.tts_engine.setProperty('rate', 150)  # Vitesse de parole
-        self.tts_engine.setProperty('volume', 0.8)  # Volume
-        
-        # Calibrage du microphone
-        self._calibrate_microphone()
-        
-    def _calibrate_microphone(self):
-        """Calibre le microphone pour le bruit ambiant"""
-        try:
-            with self.microphone as source:
-                logging.info("Calibrage du microphone...")
-                self.recognizer.adjust_for_ambient_noise(source, duration=1)
-                logging.info("Calibrage terminé")
-        except Exception as e:
-            logging.error(f"Erreur calibrage microphone: {e}")
-    
-    def start_listening(self):
-        """Démarre l'écoute en continu"""
-        if self.is_listening:
-            return
-            
-        self.is_listening = True
-        listening_thread = threading.Thread(target=self._listen_continuously)
-        listening_thread.daemon = True
-        listening_thread.start()
-        logging.info("Écoute vocale démarrée")
-    
-    def stop_listening(self):
-        """Arrête l'écoute"""
-        self.is_listening = False
-        logging.info("Écoute vocale arrêtée")
-    
-    def _listen_continuously(self):
-        """Boucle d'écoute continue"""
-        while self.is_listening:
-            try:
-                with self.microphone as source:
-                    # Écoute avec timeout
-                    audio = self.recognizer.listen(source, timeout=1, phrase_time_limit=5)
-                
-                # Reconnaissance en arrière-plan
-                threading.Thread(target=self._process_audio, args=(audio,)).start()
-                    
-            except sr.WaitTimeoutError:
-                continue
-            except Exception as e:
-                logging.error(f"Erreur écoute: {e}")
-                time.sleep(0.1)
-    
-    def _process_audio(self, audio):
-        """Traite l'audio capturé"""
-        try:
-            # Reconnaissance vocale
-            text = self.recognizer.recognize_google(audio, language=self.language)
-            logging.info(f"Commande reconnue: {text}")
-            
-            # Ajout à la queue des commandes
-            self.command_queue.put(text.lower())
-            
-            # Exécution des callbacks
-            self._execute_callbacks(text.lower())
-            
-        except sr.UnknownValueError:
-            pass  # Pas de parole détectée
-        except sr.RequestError as e:
-            logging.error(f"Erreur service reconnaissance: {e}")
-    
-    def speak(self, text: str, wait: bool = True):
-        """Fait parler le robot"""
-        try:
-            if wait:
-                self.tts_engine.say(text)
-                self.tts_engine.runAndWait()
-            else:
-                # Parole en arrière-plan
-                threading.Thread(target=self._speak_background, args=(text,)).start()
-        except Exception as e:
-            logging.error(f"Erreur synthèse vocale: {e}")
-    
-    def _speak_background(self, text: str):
-        """Parole en arrière-plan"""
-        self.tts_engine.say(text)
-        self.tts_engine.runAndWait()
-    
-    def register_command_callback(self, keyword: str, callback: Callable):
-        """Enregistre un callback pour un mot-clé"""
-        self.callback_functions[keyword.lower()] = callback
-    
-    def _execute_callbacks(self, text: str):
-        """Exécute les callbacks correspondants"""
-        for keyword, callback in self.callback_functions.items():
-            if keyword in text:
-                try:
-                    callback(text)
-                except Exception as e:
-                    logging.error(f"Erreur callback {keyword}: {e}")
-    
-    def get_command(self, timeout: Optional[float] = None) -> Optional[str]:
-        """Récupère la prochaine commande vocale"""
-        try:
-            return self.command_queue.get(timeout=timeout)
-        except queue.Empty:
-            return None
-    
-    def set_voice_properties(self, rate: int = 150, volume: float = 0.8, voice_id: Optional[int] = None):
-        """Configure les propriétés de la voix"""
-        self.tts_engine.setProperty('rate', rate)
-        self.tts_engine.setProperty('volume', volume)
-        
-        if voice_id is not None:
-            voices = self.tts_engine.getProperty('voices')
-            if voice_id < len(voices):
-                self.tts_engine.setProperty('voice', voices[voice_id].id)
+logger = logging.getLogger(__name__)
 
-# Commandes vocales prédéfinies
+
 VOICE_COMMANDS = {
-    'salut': 'happy',
-    'bonjour': 'happy',
-    'hello': 'happy',
-    'triste': 'sad',
-    'colère': 'angry',
-    'en colère': 'angry',
-    'excité': 'excited',
-    'content': 'happy',
-    'danse': 'dance_mode',
-    'jeu': 'game_mode',
-    'perroquet': 'parrot_mode',
-    'marionnette': 'puppet_mode',
-    'arrêt': 'stop',
-    'stop': 'stop',
-    'volume plus': 'volume_up',
-    'volume moins': 'volume_down',
-    'luminosité plus': 'brightness_up',
-    'luminosité moins': 'brightness_down'
+    "salut": "greeting",
+    "bonjour": "greeting",
+    "hello": "greeting",
+    "triste": "sad",
+    "colère": "angry",
+    "en colère": "angry",
+    "excité": "excited",
+    "content": "happy",
+    "heureux": "happy",
+    "neutre": "neutral",
+    "cligne": "blink",
+    "jeu": "menu",
+    "gauche droite": "left_right",
+    "tir": "shooting",
+    "danse": "dance",
+    "perroquet": "parrot",
+    "marionnette": "puppet",
+    "arrêt": "stop",
+    "stop": "stop",
+    "volume plus": "volume_up",
+    "volume moins": "volume_down",
+    "luminosité plus": "brightness_up",
+    "luminosité moins": "brightness_down",
 }
 
-def create_voice_manager(robot_instance) -> VoiceManager:
-    """Créé et configure le gestionnaire vocal pour le robot"""
-    voice_manager = VoiceManager()
-    
-    # Enregistrement des callbacks
-    for command, emotion in VOICE_COMMANDS.items():
-        if hasattr(robot_instance, f'handle_{emotion}'):
-            voice_manager.register_command_callback(
-                command, 
-                getattr(robot_instance, f'handle_{emotion}')
-            )
-    
-    return voice_manager
+
+def normalize(text):
+    return " ".join(text.lower().strip(" .!?,\n").replace("-", " ").split())
+
+
+class VoiceManager:
+    def __init__(self, post):
+        self.post = post
+        self.stopped = Event()
+        self.muted = Event()
+        self.dancing = Event()
+        self.playback_id = 0
+        self.thread = Thread(target=self._run, name="microphone", daemon=True)
+
+    def start(self):
+        self.thread.start()
+
+    def update_state(self, playing, dancing):
+        # Si la lecture a commencé et fini pendant listen(), rejeter aussi cette capture.
+        if playing and not self.muted.is_set():
+            self.playback_id += 1
+        if playing:
+            self.muted.set()
+        else:
+            self.muted.clear()
+        if dancing:
+            self.dancing.set()
+        else:
+            self.dancing.clear()
+
+    def close(self):
+        self.stopped.set()
+        if self.thread.is_alive():
+            self.thread.join(timeout=5)
+
+    def _run(self):
+        try:
+            import speech_recognition as sr
+
+            recognizer = sr.Recognizer()
+            recognizer.operation_timeout = 3
+            with sr.Microphone() as source:
+                if source.stream is None:
+                    raise OSError("ouverture du flux audio impossible")
+                recognizer.adjust_for_ambient_noise(source, duration=0.5)
+                self._listen(sr, recognizer, source)
+        except (ImportError, AttributeError, OSError, RuntimeError, ValueError) as exc:
+            logger.warning("Microphone indisponible, commandes physiques actives (%s)", exc)
+
+    def _listen(self, sr, recognizer, source):
+        last_beat = 0.0
+        while not self.stopped.is_set():
+            if self.muted.is_set() or self.dancing.is_set():
+                # Lire aussi pendant la restitution pour ne pas accumuler d'écho.
+                chunk = source.stream.read(source.CHUNK)
+                if self.muted.is_set() or not self.dancing.is_set():
+                    continue
+                peak = max(map(abs, array("h", chunk)), default=0)
+                now = time.monotonic()
+                if peak > max(3500, recognizer.energy_threshold * 4) and now - last_beat > 0.25:
+                    self.post("clap", min(1.0, peak / 20000))
+                    last_beat = now
+                continue
+            try:
+                playback_id = self.playback_id
+                audio = recognizer.listen(source, timeout=0.5, phrase_time_limit=3)
+                if (
+                    self.stopped.is_set()
+                    or self.muted.is_set()
+                    or self.dancing.is_set()
+                    or playback_id != self.playback_id
+                ):
+                    continue
+                text = recognizer.recognize_google(
+                    audio,
+                    language="fr-FR",
+                    endpoint="https://www.google.com/speech-api/v2/recognize",
+                )
+                if not self.stopped.is_set():
+                    self.post(text)
+            except (sr.WaitTimeoutError, sr.UnknownValueError):
+                continue
+            except (sr.RequestError, OSError) as exc:
+                logger.warning("Reconnaissance indisponible (%s)", exc)
+                self.stopped.wait(1)

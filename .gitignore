@@ -27,3 +27,6 @@ venv/
 ENV/
 .venv/
 
+
+.venv-pi/
+.pytest_cache/

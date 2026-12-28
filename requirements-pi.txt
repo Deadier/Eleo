@@ -1,0 +1,6 @@
+-r requirements.txt
+numpy
+RPi.GPIO
+spidev
+adafruit-circuitpython-servokit
+adafruit-blinka
