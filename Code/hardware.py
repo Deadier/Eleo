@@ -1,10 +1,11 @@
 """Accès aux périphériques, exclusivement depuis la boucle principale."""
 
 import logging
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from math import sin, tau
 
 import config as cfg
+from settings import Settings
 
 logger = logging.getLogger(__name__)
 
@@ -31,38 +32,47 @@ class SimulatedBoard:
         self.closed = True
 
 
+@contextmanager
+def open_lcd(model):
+    import spidev
+    from lib import LCD_2inch, LCD_2inch4
+
+    driver = {"2": LCD_2inch.LCD_2inch, "2.4": LCD_2inch4.LCD_2inch4}[model]
+    spi = spidev.SpiDev(cfg.SPI_BUS, cfg.SPI_DEVICE)
+    lcd = None
+    try:
+        lcd = driver(spi=spi, rst=cfg.RST, dc=cfg.DC, bl=cfg.BL)
+        lcd.Init()
+        yield lcd
+    finally:
+        if lcd is not None and hasattr(lcd, "_pwm"):
+            lcd.module_exit()
+        else:
+            spi.close()
+
+
 class RaspberryBoard:
-    def __init__(self, model):
+    def __init__(self, model, calibrated=False):
         import RPi.GPIO as gpio
-        import spidev
-        from adafruit_servokit import ServoKit
-        from lib import LCD_2inch, LCD_2inch4
 
         self.gpio = gpio
         self.servos = []
-        driver = {"2": LCD_2inch.LCD_2inch, "2.4": LCD_2inch4.LCD_2inch4}[model]
         with ExitStack() as resources:
             gpio.setmode(gpio.BCM)
             resources.callback(gpio.cleanup)
             for pin in (cfg.TOUCH_PIN, cfg.VIBRATION_PIN):
                 gpio.setup(pin, gpio.IN)
-            spi = spidev.SpiDev(cfg.SPI_BUS, cfg.SPI_DEVICE)
-            try:
-                self.lcd = driver(spi=spi, rst=cfg.RST, dc=cfg.DC, bl=cfg.BL)
-                self.lcd.Init()
-            except Exception:
-                spi.close()
-                raise
-            resources.callback(self.lcd.module_exit)
-            self.kit = ServoKit(channels=cfg.SERVO_CHANNELS)
-            for channel in (
-                cfg.SERVO_RIGHT_CHANNEL,
-                cfg.SERVO_LEFT_CHANNEL,
-                cfg.SERVO_BASE_CHANNEL,
-            ):
-                servo = self.kit.servo[channel]
-                self.servos.append(servo)
-                resources.callback(setattr, servo, "angle", None)
+            self.lcd = resources.enter_context(open_lcd(model))
+            if calibrated:
+                from adafruit_servokit import ServoKit
+
+                self.kit = ServoKit(channels=cfg.SERVO_CHANNELS)
+                for channel in cfg.CHANNELS.values():
+                    servo = self.kit.servo[channel]
+                    self.servos.append(servo)
+                    resources.callback(setattr, servo, "angle", None)
+            else:
+                logger.warning("Mouvements désactivés. Calibrer les trois axes avec --calibrate.")
             self.resources = resources.pop_all()
 
     def read(self):
@@ -83,67 +93,89 @@ class RaspberryBoard:
 
 
 class Sensors:
-    """Un événement par front montant, même si le contact est maintenu."""
+    """Front actif au repos, appui court validé au relâchement pendant un jeu."""
 
-    def __init__(self, board):
+    def __init__(self, board, active_low=False):
         self.board = board
-        self.previous = board.read()
-        self.next_allowed = [0.0, 0.0]
+        self.active_low = active_low
+        self.previous = self.read()
+        self.next_touch = self.next_vibration = 0.0
         self.touch_since = None
 
+    def read(self):
+        touch, vibration = self.board.read()
+        return bool(touch), bool(vibration) != self.active_low
+
     def poll(self, now, post, in_game=False):
-        current = self.board.read()
-        for i, command in enumerate(("touche", "vibration")):
-            if current[i] and not self.previous[i] and now >= self.next_allowed[i]:
-                post(command)
-                self.next_allowed[i] = now + 0.2
-        if not current[0] or not in_game:
+        touch, vibration = self.read()
+        if not in_game:
             self.touch_since = None
-        elif not self.previous[0]:
-            self.touch_since = now
-        elif self.touch_since is not None and now - self.touch_since >= 1.5:
-            post("stop")
-            self.touch_since = None
-        self.previous = current
+        if touch and not self.previous[0] and now >= self.next_touch:
+            self.next_touch = now + 0.2
+            if in_game:
+                self.touch_since = now
+            else:
+                post("touche")
+
+        if self.touch_since is not None:
+            if now - self.touch_since >= 1.5:
+                self.touch_since = None
+                post("stop")
+            elif not touch:
+                self.touch_since = None
+                post("touche")
+
+        if vibration and not self.previous[1] and now >= self.next_vibration:
+            if not touch and not self.previous[0]:
+                post("vibration")
+            self.next_vibration = now + 0.2
+        self.previous = touch, vibration
 
 
 class Motion:
-    """Trajectoires interruptibles, calculées sur l'horloge de la boucle."""
+    """Trajectoires interpolées depuis la dernière consigne, bornées par axe."""
 
-    def __init__(self, board):
+    def __init__(self, board, settings=None):
         self.board = board
+        self.settings = settings or Settings()
+        self.bounds = [self.settings.axes.get(k, [0, 90, 180]) for k in cfg.CHANNELS]
+        self.center = tuple(mid for _, mid, _ in self.bounds)
         self.previous = None
         self.start("neutral", 0)
 
     def start(self, name, now, intensity=1.0):
         self.name = name
         self.start_time = now
+        self.origin = self.previous or self.center
         self.intensity = intensity
 
-    def tick(self, now):
-        elapsed = now - self.start_time
-        pos = cfg.SERVO_POSITIONS
-        axes = ("RIGHT", "LEFT", "BASE")
-        right, left, base = [pos[f"{axis}_MID"] for axis in axes]
+    def offsets(self, elapsed):
         if self.name in {"happy", "excited", "dance"}:
-            duration = 0.4 if self.name == "dance" else 2.4
-            if elapsed < duration:
-                cycles = 1 if self.name == "dance" else 5
-                wave = 30 * self.intensity * sin(tau * elapsed * cycles / duration)
-                right += wave
-                left -= wave
-                base -= wave
-        elif self.name == "angry" and elapsed < 1:
-            base += 18 * sin(tau * 4 * elapsed)
-        elif self.name == "sad" and elapsed < 2:
-            amount = sin(tau * elapsed / 4)
-            right -= 55 * amount
-            left += 55 * amount
-            base -= 15 * amount
-        angles = tuple(
-            max(pos[f"{axis}_MIN"], min(pos[f"{axis}_MAX"], round(value)))
-            for axis, value in zip(axes, (right, left, base))
-        )
+            duration, cycles = {"happy": (2.4, 4), "excited": (2.0, 5), "dance": (0.5, 1)}[
+                self.name
+            ]
+            phase = min(1, elapsed / duration)
+            wave = 30 * self.intensity * sin(tau * cycles * phase) * sin(tau / 2 * phase) ** 0.5
+            return wave, -wave, -wave
+        if self.name in ("angry", "dizzy"):
+            t = min(1, elapsed / 1.5)
+            return 0, 0, 18 * sin(tau * (5 if self.name == "angry" else 2) * t) * sin(tau / 2 * t)
+        if self.name == "sad":
+            amount = sin(tau * min(2, elapsed) / 4) ** 2
+            return -55 * amount, 55 * amount, -15 * amount
+        if self.name in ("blink2", "sleep"):
+            return 0, 0, (-6 if self.name == "sleep" else 6) * self.intensity
+        return 0, 0, 0
+
+    def tick(self, now):
+        elapsed = max(0, now - self.start_time) * self.settings.speed
+        t = min(1, elapsed / 0.25)
+        blend = t * t * (3 - 2 * t)
+        angles = []
+        for origin, (low, mid, high), delta in zip(self.origin, self.bounds, self.offsets(elapsed)):
+            goal = mid + delta * self.settings.amplitude
+            angles.append(max(low, min(high, round(origin + blend * (goal - origin)))))
+        angles = tuple(angles)
         if angles != self.previous:
             self.board.move(angles)
             self.previous = angles

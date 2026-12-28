@@ -106,7 +106,8 @@ class Window:
             self.frame = self.photo(master=self.root, data=header + image.tobytes(), format="PPM")
             self.screen.configure(image=self.frame)
         angles = " / ".join(f"{angle}°" for angle in board.angles)
-        self.status.configure(text=f"{MODE_LABELS[robot.mode]}   ·   Servos {angles}")
+        state = "Démo" if robot.demo else "Sommeil" if robot.sleeping else MODE_LABELS[robot.mode]
+        self.status.configure(text=f"{state}   ·   Servos {angles}")
         self.reply.configure(text=robot.audio.last_text)
         self.root.update()
 

@@ -9,11 +9,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.parametrize("name", ["advanced_emo.py", "final.py"])
+@pytest.mark.parametrize("name", ["eleo.py", "advanced_emo.py", "final.py"])
 def test_console_simulation_from_other_directory(tmp_path, name):
     result = subprocess.run(
         [sys.executable, ROOT / "Code" / name, "--simulate"],
         cwd=tmp_path,
+        env={**os.environ, "HOME": str(tmp_path)},
         text=True,
         input="touche\njeu\nmarionnette\ntriste\narrêt\nquitter\n",
         capture_output=True,
@@ -84,7 +85,7 @@ def test_install_preview(tmp_path):
     )
     assert "systemctl enable emo-robot.service" in preview
     assert f"WorkingDirectory={ROOT}" in preview
-    assert f'"{ROOT}/Code/advanced_emo.py" --lcd 2.4 --voice' in preview
+    assert f'"{ROOT}/Code/eleo.py" --lcd 2.4 --voice' in preview
     if shutil.which("systemd-analyze"):
         # Vérifier le fichier sans installer de service ni créer le venv du Pi.
         unit = "[Unit]" + preview.split("[Unit]")[1].split("sudo systemctl")[0]

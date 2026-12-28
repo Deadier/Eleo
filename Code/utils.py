@@ -1,5 +1,5 @@
 """
-Utilitaires pour le robot Emo
+Utilitaires pour le robot Eleo
 Fonctions helper et utilitaires communs
 """
 

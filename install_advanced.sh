@@ -66,7 +66,7 @@ if $enable && [[ ! $root =~ ^/[a-zA-Z0-9._/\ -]+$ ]]; then
 fi
 
 packages=(python3-venv python3-dev build-essential python3-pil python3-numpy
-          python3-rpi.gpio python3-spidev fonts-dejavu-core sox libsox-fmt-all espeak-ng)
+          python3-rpi.gpio python3-spidev fonts-dejavu-core alsa-utils sox libsox-fmt-all espeak-ng)
 deps=(-r "$root/requirements-pi.txt")
 args="--lcd $lcd"
 if $voice; then
@@ -80,7 +80,7 @@ run sudo apt-get install -y "${packages[@]}"
 run python3 -m venv --system-site-packages "$venv"
 run "$venv/bin/python" -m pip install "${deps[@]}"
 run "$venv/bin/python" -m pip check
-run "$venv/bin/python" -c 'import PIL, numpy, spidev, RPi.GPIO, adafruit_servokit'
+run "$venv/bin/python" -c 'import PIL, numpy, smbus2, spidev, RPi.GPIO, adafruit_servokit'
 if $voice; then
     run "$venv/bin/python" -c 'import speech_recognition, pyaudio'
 fi
@@ -97,7 +97,7 @@ StartLimitBurst=3
 Type=simple
 User=$user
 WorkingDirectory=$root
-ExecStart="$venv/bin/python" "$root/Code/advanced_emo.py" $args
+ExecStart="$venv/bin/python" "$root/Code/eleo.py" $args
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=10
@@ -120,4 +120,4 @@ EOF
     run sudo systemctl enable "$service"
 fi
 
-printf 'Lancement manuel : %q %q %s\n' "$venv/bin/python" "$root/Code/advanced_emo.py" "$args"
+printf 'Lancement manuel : %q %q %s\n' "$venv/bin/python" "$root/Code/eleo.py" "$args"

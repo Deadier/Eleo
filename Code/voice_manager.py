@@ -3,7 +3,7 @@
 import logging
 import time
 from array import array
-from threading import Event, Thread
+from threading import Event, Lock, Thread
 
 logger = logging.getLogger(__name__)
 
@@ -28,6 +28,8 @@ VOICE_COMMANDS = {
     "marionnette": "puppet",
     "arrêt": "stop",
     "stop": "stop",
+    "silence": "mute",
+    "son": "unmute",
     "volume plus": "volume_up",
     "volume moins": "volume_down",
     "luminosité plus": "brightness_up",
@@ -46,6 +48,8 @@ class VoiceManager:
         self.muted = Event()
         self.dancing = Event()
         self.playback_id = 0
+        self.lock = Lock()
+        self.epoch = 0
         self.thread = Thread(target=self._run, name="microphone", daemon=True)
 
     def start(self):
@@ -64,6 +68,10 @@ class VoiceManager:
         else:
             self.dancing.clear()
 
+    def cancel_pending(self):
+        with self.lock:
+            self.epoch += 1
+
     def close(self):
         self.stopped.set()
         if self.thread.is_alive():
@@ -72,16 +80,27 @@ class VoiceManager:
     def _run(self):
         try:
             import speech_recognition as sr
-
-            recognizer = sr.Recognizer()
-            recognizer.operation_timeout = 3
-            with sr.Microphone() as source:
-                if source.stream is None:
-                    raise OSError("ouverture du flux audio impossible")
-                recognizer.adjust_for_ambient_noise(source, duration=0.5)
-                self._listen(sr, recognizer, source)
-        except (ImportError, AttributeError, OSError, RuntimeError, ValueError) as exc:
-            logger.warning("Microphone indisponible, commandes physiques actives (%s)", exc)
+        except ImportError as exc:
+            logger.warning("Reconnaissance non installée (%s)", exc)
+            return
+        delay = 1
+        while not self.stopped.is_set():
+            try:
+                recognizer = sr.Recognizer()
+                recognizer.operation_timeout = 3
+                with sr.Microphone() as source:
+                    if source.stream is None:
+                        raise OSError("ouverture du flux audio impossible")
+                    recognizer.adjust_for_ambient_noise(source, duration=0.5)
+                    delay = 1
+                    self._listen(sr, recognizer, source)
+            except (ImportError, AttributeError) as exc:
+                logger.warning("Dépendance du microphone indisponible (%s)", exc)
+                return
+            except (OSError, RuntimeError, ValueError, AssertionError) as exc:
+                logger.warning("Microphone indisponible (%s), nouvel essai dans %s s", exc, delay)
+                self.stopped.wait(delay)
+                delay = min(30, delay * 2)
 
     def _listen(self, sr, recognizer, source):
         last_beat = 0.0
@@ -98,12 +117,14 @@ class VoiceManager:
                     last_beat = now
                 continue
             try:
+                epoch = self.epoch
                 playback_id = self.playback_id
                 audio = recognizer.listen(source, timeout=0.5, phrase_time_limit=3)
                 if (
                     self.stopped.is_set()
                     or self.muted.is_set()
                     or self.dancing.is_set()
+                    or epoch != self.epoch
                     or playback_id != self.playback_id
                 ):
                     continue
@@ -112,10 +133,15 @@ class VoiceManager:
                     language="fr-FR",
                     endpoint="https://www.google.com/speech-api/v2/recognize",
                 )
-                if not self.stopped.is_set():
-                    self.post(text)
+                with self.lock:
+                    if (
+                        not self.stopped.is_set()
+                        and epoch == self.epoch
+                        and playback_id == self.playback_id
+                    ):
+                        self.post(text)
             except (sr.WaitTimeoutError, sr.UnknownValueError):
                 continue
-            except (sr.RequestError, OSError) as exc:
+            except (sr.RequestError, TimeoutError) as exc:
                 logger.warning("Reconnaissance indisponible (%s)", exc)
                 self.stopped.wait(1)

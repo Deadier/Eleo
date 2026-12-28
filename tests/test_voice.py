@@ -26,6 +26,8 @@ def test_every_phrase(phrase, action):
             assert bot.board.brightness == (90 if action == "brightness_up" else 70)
         elif action.startswith("volume"):
             assert bot.audio.volume == (90 if action == "volume_up" else 70)
+        elif action in ("mute", "unmute"):
+            assert bot.audio.muted == (action == "mute")
         elif action in bot.games.modes:
             assert bot.mode == action
         else:
@@ -41,13 +43,13 @@ def test_no_microphone_does_not_prevent_touch(monkeypatch):
     bot.voice = VoiceManager(bot.post)
     try:
         bot.start()
-        bot.voice.thread.join(timeout=1)
-        assert not bot.voice.thread.is_alive()
+        assert bot.voice.thread.is_alive()
         bot.post("touche")
         bot.step()
         assert bot.display.emotion == "happy"
     finally:
         bot.shutdown()
+    assert not bot.voice.thread.is_alive()
 
 
 def test_retry_network():
@@ -89,7 +91,8 @@ def test_audio_degrades_without_program(monkeypatch):
     audio.say("Bonjour")
     audio.sound("happy")
     audio.sound("sad")
-    assert play.call_count == 2
+    audio.sound("absent")
+    assert play.call_count == 3
     assert not audio.busy()
 
 
@@ -127,3 +130,35 @@ def test_stop_reaps_hung_audio(monkeypatch):
     process.terminate.assert_called_once()
     process.kill.assert_called_once()
     assert process.wait.call_count == 2 and audio.process is None
+
+
+def test_audio_effects_and_repeat_guard(monkeypatch):
+    import shutil
+    import subprocess
+
+    audio = Audio(simulate=False)
+    play = Mock()
+    monkeypatch.setattr(audio, "_play", play)
+    for label in ("happy", "angry", "blink", "sleep", "sad", "excited", "dizzy"):
+        play.reset_mock()
+        audio.sound(label)
+        audio.sound(label)
+        play.assert_called_once()
+        args = play.call_args.args[0]
+        if shutil.which("sox"):
+            # PCM mono explicite pour les Python sans WAV extensible.
+            pcm = subprocess.check_output(
+                ["sox", args[4], "-t", "s16", "-c", "1", "-r", "24000", "-", *args[5:]], timeout=5
+            )
+            assert 0.4 < len(pcm) / (2 * 24000) <= 1.11
+            assert any(pcm)
+
+
+def test_silent_without_persistence(monkeypatch):
+    play = Mock()
+    monkeypatch.setattr("subprocess.Popen", play)
+    audio = Audio(simulate=False)
+    audio.muted = True
+    audio.say("Bonjour")
+    audio.sound("sad")
+    play.assert_not_called()

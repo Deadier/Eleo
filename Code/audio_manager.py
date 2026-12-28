@@ -14,6 +14,9 @@ class Audio:
     def __init__(self, simulate):
         self.simulate = simulate
         self.volume = 80
+        self.muted = False
+        self.last_sound = None
+        self.repeat_at = 0
         self.last_text = ""
         self.process = None
         self.quiet_until = 0
@@ -43,7 +46,7 @@ class Audio:
 
     def _play(self, args, text=None):
         self.stop()
-        if self.simulate or not self.volume:
+        if self.simulate or self.muted or not self.volume:
             return
         try:
             self.process = subprocess.Popen(
@@ -63,8 +66,17 @@ class Audio:
         self._play(["espeak-ng", "-v", "fr", "-a", str(self.volume), "--stdin"], text)
 
     def sound(self, emotion):
+        now = time.monotonic()
+        if emotion == self.last_sound and now < self.repeat_at:
+            return
+        self.last_sound = emotion
+        self.repeat_at = now + 3
         path = self.sounds / f"{emotion}.wav"
         if path.is_file():
-            self._play(["play", "-q", "-v", str(self.volume / 100), str(path)])
+            args = ["play", "-q", "-v", str(self.volume / 100), str(path)]
+            if emotion in ("blink", "angry", "happy"):
+                offset = {"blink": "0", "happy": "0.30", "angry": "0.45"}[emotion]
+                args.extend(["trim", offset, "1.1", "fade", "t", "0.01", "1.1", "0.12"])
+            self._play(args)
         else:
             self.stop()

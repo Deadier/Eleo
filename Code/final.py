@@ -1,7 +1,7 @@
 """Compatibilité avec la commande historique de lancement."""
 
-from advanced_emo import main
 from config import FRAME_COUNT as frame_count
+from eleo import main
 
 __all__ = ["frame_count", "main"]
 

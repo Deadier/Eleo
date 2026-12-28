@@ -1,6 +1,7 @@
 """Rendu plein écran partagé par le LCD et le simulateur."""
 
 import logging
+from functools import lru_cache
 from pathlib import Path
 
 import config as cfg
@@ -9,13 +10,20 @@ from PIL import Image, ImageDraw, ImageFont
 logger = logging.getLogger(__name__)
 
 
+@lru_cache(maxsize=96)
+def load_frame(path):
+    with Image.open(path) as source:
+        image = source.convert("RGB")
+        return image if image.size == cfg.DISPLAY_SIZE else image.resize(cfg.DISPLAY_SIZE)
+
+
 class DisplayManager:
-    def __init__(self, board):
+    def __init__(self, board, brightness=80):
         self.board = board
         self.base = Path(__file__).resolve().parent / cfg.EMOTIONS_DIR
         self.emotion = None
         self.index = 0
-        self.brightness = 80
+        self.brightness = brightness
         self.board.backlight(self.brightness)
         try:
             self.font = ImageFont.truetype("DejaVuSans.ttf", 20)
@@ -37,10 +45,7 @@ class DisplayManager:
             return
         path = self.base / self.emotion / f"frame{self.index}.png"
         try:
-            with Image.open(path) as source:
-                image = source.convert("RGB")
-                if image.size != cfg.DISPLAY_SIZE:
-                    image = image.resize(cfg.DISPLAY_SIZE)
+            image = load_frame(path)
         except OSError:
             logger.exception("Image illisible %s", path)
             self.emotion = None

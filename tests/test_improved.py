@@ -1,5 +1,5 @@
 """
-Tests unitaires pour le robot Emo
+Tests unitaires pour le robot Eleo
 Tests des principales fonctionnalités sans hardware
 """
 

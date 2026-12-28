@@ -21,7 +21,9 @@ def test_interruption(robot):
     assert robot.display.emotion == "happy"
     assert robot.board.image.size == (320, 240)
     send(robot, "vibration")
-    assert robot.display.emotion in {"angry", "sad", "excited"}
+    assert robot.display.emotion == "dizzy"
+    send(robot, "vibration")
+    assert robot.display.emotion == "angry"
     robot.shutdown()
     robot.shutdown()
     assert robot.board.closed
@@ -102,6 +104,8 @@ def test_dance(robot):
     assert robot.board.angles != (90, 90, 90)
     advance_to_deadline(robot)
     assert robot.mode == "normal"
+    robot.clock = lambda: 30.3
+    robot.step()
     assert robot.board.angles == (90, 90, 90)
 
 

@@ -1,0 +1,30 @@
+name: Tests Eleo
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.11', '3.14']
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Dépendances locales
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth fonts-dejavu-core shellcheck sox
+          python -m pip install -r requirements.txt 'pytest>=7' numpy
+      - name: Tests avec fenêtre virtuelle
+        run: |
+          python -c "import tkinter"
+          xvfb-run -a python -m pytest -q
+      - name: Vérification du script
+        run: |
+          bash -n install_advanced.sh
+          shellcheck install_advanced.sh
+          ./install_advanced.sh --dry-run --service --voice --lcd 2.4

@@ -1,5 +1,5 @@
 """
-Configuration du robot Emo
+Configuration du robot Eleo
 Centralise tous les paramètres de configuration
 """
 
@@ -16,25 +16,19 @@ SPI_DEVICE = 0
 
 # Configuration des servomoteurs
 SERVO_CHANNELS = 16
-SERVO_RIGHT_CHANNEL = 5  # Bras droit (référence 0°)
-SERVO_LEFT_CHANNEL = 11  # Bras gauche (référence 180°)
-SERVO_BASE_CHANNEL = 13  # Base rotation (référence 90°)
+SERVO_RIGHT_CHANNEL = 5
+SERVO_LEFT_CHANNEL = 11
+SERVO_BASE_CHANNEL = 13
 
-# Positions des servomoteurs
-SERVO_POSITIONS = {
-    "RIGHT_MIN": 0,
-    "RIGHT_MID": 90,
-    "RIGHT_MAX": 180,
-    "LEFT_MIN": 0,
-    "LEFT_MID": 90,
-    "LEFT_MAX": 180,
-    "BASE_MIN": 0,
-    "BASE_MID": 90,
-    "BASE_MAX": 180,
+CHANNELS = {
+    "droit": SERVO_RIGHT_CHANNEL,
+    "gauche": SERVO_LEFT_CHANNEL,
+    "base": SERVO_BASE_CHANNEL,
 }
 
 # Configuration des émotions
 FRAME_COUNT = {
+    "sleep": 112,
     "blink": 39,
     "happy": 45,
     "sad": 47,
@@ -49,7 +43,7 @@ FRAME_COUNT = {
 }
 
 # Émotions disponibles
-EMOTION_TYPES = {"TRIGGERED": ["angry", "sad", "excited"], "NORMAL": ["neutral", "blink2"]}
+EMOTION_TYPES = {"NORMAL": ["neutral", "blink2"]}
 
 SENSOR_POLL_DELAY = 0.02
 FRAME_DELAY = 0.05

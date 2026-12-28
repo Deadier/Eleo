@@ -4,3 +4,4 @@ RPi.GPIO
 spidev
 adafruit-circuitpython-servokit
 adafruit-blinka
+smbus2
