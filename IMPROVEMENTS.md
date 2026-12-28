@@ -2,7 +2,7 @@
 
 ## Exécution
 
-[Le contrôleur](Code/eleo.py) est commun à l'entrée historique et au programme avancé. [Le script d'origine](docs/legacy/final.py.txt) est conservé comme référence. Les anciens utilitaires de processus restent disponibles pour compatibilité. Le contrôleur ne crée plus de processus Python pour les émotions.
+[Le contrôleur Eleo](Code/eleo.py) pilote les animations et les jeux dans une seule boucle. Les lanceurs [advanced_emo.py](Code/advanced_emo.py) et [final.py](Code/final.py) utilisent ce même contrôleur pour préserver les commandes existantes.
 
 - La boucle principale lit les capteurs et consomme les événements dans leur ordre d'arrivée. L'arrêt est prioritaire et annule les commandes antérieures en attente.
 - Les mouvements, les jeux et le rendu avancent sur une horloge monotone. Chaque étape de rendu traite au maximum une image. Un cache conserve les 96 dernières images utilisées. Une nouvelle interaction remplace immédiatement la trajectoire et l'animation courantes.
